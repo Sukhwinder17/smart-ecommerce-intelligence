@@ -26,7 +26,13 @@ def apply_theme():
     [data-testid="stSidebar"] [role="radiogroup"] label:hover {background:#30465f}
     [data-testid="stSidebar"] [data-baseweb="select"] span {color:#17243c}
     [data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] {background:#273d55}
-    .block-container {padding-top:2rem;max-width:1440px}
+    [data-testid="stMainBlockContainer"], [data-testid="stMain"] .block-container {padding-top: 3.15rem !important;max-width:none;padding-left:1.5rem;padding-right:1.5rem}
+    [data-testid="stSidebar"] [data-testid="stSidebarContent"] {padding-top:0 !important}
+    [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {padding-top:0 !important}
+    .project-heading {text-align:right;font-size:clamp(17px,2vw,29px);font-weight:700;line-height:1.2;color:#17243c;margin:0;padding:0 0 .3rem}
+    .sidebar-brand {font-size:1rem;font-weight:700;line-height:1.3;color:#edf3fb;margin:0}
+    [data-testid="stSidebar"] [role="radiogroup"] label {padding:3px 7px !important}
+    [data-testid="stMain"] [data-testid="stVerticalBlock"] {gap:.65rem}
     [data-testid="stMetric"] {background:#fff;border:1px solid #dde5ee;border-radius:14px;padding:18px;box-shadow:0 3px 12px #142c4410;transition:transform .18s,box-shadow .18s}
     [data-testid="stMetric"]:hover {transform:translateY(-3px);box-shadow:0 8px 20px #142c441b}
     [data-testid="stPlotlyChart"] {background:white;border:1px solid #e1e7ef;border-radius:14px;padding:9px}
@@ -48,4 +54,4 @@ def hero():
     if CLOUD.is_file():
         components.html(CLOUD.read_text(encoding="utf-8"),height=270,scrolling=False)
     else:
-        st.markdown("""<section class="ri-hero"><div class="ri-tag">RETAIL / IQ &nbsp; — &nbsp; INTELLIGENCE WORKSPACE</div><h2>Clarity above the noise.</h2><p>Turn every purchase into a clearer picture of your business. Explore sales, understand customers and discover your next opportunity.</p></section>""",unsafe_allow_html=True)
+        st.markdown("""<section class="ri-hero"><div class="ri-tag">BUSINESS ANALYTICS &nbsp; — &nbsp; INTELLIGENCE WORKSPACE</div><h2>Clarity above the noise.</h2><p>Turn every purchase into a clearer picture of your business. Explore sales, understand customers and discover your next opportunity.</p></section>""",unsafe_allow_html=True)
