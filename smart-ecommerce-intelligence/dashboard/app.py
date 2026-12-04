@@ -9,17 +9,11 @@ import tempfile
 import time
 from intelligence_views import product_map, digital_twin, anomaly_radar
 from simple_explorer import simple_explorer
+from visual_theme import apply_theme, hero
 import zipfile
 
 st.set_page_config(page_title="Retail Intelligence", layout="wide")
-st.markdown("""<style>
-.stApp {background:#f4f7f8;color:#172b38}
-[data-testid="stSidebar"] {background:#e5efef}
-[data-testid="stSidebarNav"] {display:none}
-.block-container {padding-top:2rem;max-width:1450px}
-[data-testid="stMetric"] {background:white;border:1px solid #dce6e8;border-radius:12px;padding:18px}
-h1,h2,h3 {letter-spacing:-.025em}
-</style>""", unsafe_allow_html=True)
+apply_theme()
 
 def load(raw, name):
     if name.lower().endswith(".csv"):
@@ -108,6 +102,8 @@ st.sidebar.caption("Commerce intelligence workspace")
 page=st.sidebar.radio("Workspace",["Simple Data Explorer","Executive Overview","Sales Analytics","Customer Intelligence","Product Intelligence","Customer Details","Sales Forecasting","Churn Prediction","Product Relationship Map","Customer Digital Twin","Business Anomaly Radar","Data Quality"])
 upload=st.sidebar.file_uploader("Import retail data",type=["csv","xlsx","zip"])
 files=sorted(p for p in (Path(__file__).resolve().parents[1]/"data"/"raw").glob("*") if p.suffix.lower() in [".csv",".xlsx",".zip"])
+if page=="Simple Data Explorer" or (upload is None and not files):
+    hero()
 st.title(page)
 st.caption("RETAIL INTELLIGENCE  /  BUSINESS ANALYTICS")
 if upload is None and not files:
