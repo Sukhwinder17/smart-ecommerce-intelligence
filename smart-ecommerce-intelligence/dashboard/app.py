@@ -3,6 +3,10 @@ import pandas as pd
 import plotly.express as px
 from pathlib import Path
 from io import BytesIO
+import hashlib
+import os
+import tempfile
+import time
 from intelligence_views import product_map, digital_twin, anomaly_radar
 
 st.set_page_config(page_title="Retail Intelligence", layout="wide")
@@ -15,12 +19,18 @@ st.markdown("""<style>
 h1,h2,h3 {letter-spacing:-.025em}
 </style>""", unsafe_allow_html=True)
 
-@st.cache_data(show_spinner="Preparing transactions...")
 def load(raw, name):
     if name.lower().endswith(".csv"):
-        d=pd.read_csv(BytesIO(raw),encoding="latin1")
+        try:
+            d=pd.read_csv(BytesIO(raw),encoding="utf-8")
+        except UnicodeDecodeError:
+            d=pd.read_csv(BytesIO(raw),encoding="latin1")
     else:
-        d=pd.concat(pd.read_excel(BytesIO(raw),sheet_name=None).values(),ignore_index=True)
+        try:
+            sheets=pd.read_excel(BytesIO(raw),sheet_name=None,engine="calamine")
+        except (ImportError, ValueError):
+            sheets=pd.read_excel(BytesIO(raw),sheet_name=None,engine="openpyxl")
+        d=pd.concat(sheets.values(),ignore_index=True)
     d=d.rename(columns={"Invoice":"InvoiceNo","Price":"UnitPrice","Customer ID":"CustomerID"})
     required=["InvoiceNo","StockCode","Description","Quantity","InvoiceDate","UnitPrice","CustomerID","Country"]
     missing=set(required)-set(d.columns)
@@ -31,12 +41,43 @@ def load(raw, name):
     for c in ["Quantity","UnitPrice"]: d[c]=pd.to_numeric(d[c],errors="coerce")
     d=d.dropna(subset=["InvoiceDate","InvoiceNo","StockCode","Quantity","UnitPrice"])
     d=d[(d.Quantity>0)&(d.UnitPrice>0)&~d.InvoiceNo.astype(str).str.upper().str.startswith("C")].copy()
-    d["Description"]=d.Description.fillna("Unknown product")
-    d["Country"]=d.Country.fillna("Unknown")
+    d["InvoiceNo"]=d.InvoiceNo.astype(str)
+    d["StockCode"]=d.StockCode.astype(str)
+    d["Description"]=d.Description.fillna("Unknown product").astype(str)
+    d["Country"]=d.Country.fillna("Unknown").astype(str)
     d["Revenue"]=d.Quantity*d.UnitPrice
     return d,original
 
-@st.cache_data
+def load_persistent(raw, name):
+    key=hashlib.sha256(raw).hexdigest()
+    folder=Path(__file__).resolve().parents[1]/"data"/"processed"
+    target=folder/("retail-v2-"+name.rsplit(".",1)[-1].lower()+"-"+key+".parquet")
+    try:
+        import pyarrow.parquet as pq
+        table=pq.read_table(target)
+        original=int(table.schema.metadata[b"original_rows"])
+        return table.to_pandas(),original,"Local Parquet cache"
+    except Exception:
+        pass
+    d,original=load(raw,name)
+    tmp=None
+    try:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        folder.mkdir(parents=True,exist_ok=True)
+        table=pa.Table.from_pandas(d,preserve_index=False)
+        metadata=dict(table.schema.metadata or {})
+        metadata[b"original_rows"]=str(original).encode()
+        with tempfile.NamedTemporaryFile(dir=folder,suffix=".tmp",delete=False) as handle:
+            tmp=handle.name
+        pq.write_table(table.replace_schema_metadata(metadata),tmp,compression="snappy")
+        os.replace(tmp,target)
+    except Exception:
+        if tmp and os.path.exists(tmp):
+            try: os.unlink(tmp)
+            except OSError: pass
+    return d,original,"Fresh import"
+
 def customers(d):
     x=d.dropna(subset=["CustomerID"])
     r=x.groupby("CustomerID").agg(Last=("InvoiceDate","max"),Frequency=("InvoiceNo","nunique"),Monetary=("Revenue","sum"))
@@ -64,40 +105,74 @@ if upload is None and not files:
     st.info("Upload a CSV or extracted Excel workbook using the sidebar, or place it in data/raw.")
     st.stop()
 try:
-    d,original=load(upload.getvalue(),upload.name) if upload else load(files[0].read_bytes(),files[0].name)
+    if upload is not None:
+        identity=("upload",upload.name,upload.size,getattr(upload,"file_id",None) or hashlib.sha256(upload.getbuffer()).hexdigest())
+    else:
+        stat=files[0].stat()
+        identity=("local",str(files[0]),stat.st_mtime_ns,stat.st_size)
+    if st.session_state.get("retail_source")!=identity:
+        with st.spinner("Loading retail dataset..."):
+            start=time.perf_counter()
+            raw=upload.getvalue() if upload is not None else files[0].read_bytes()
+            name=upload.name if upload is not None else files[0].name
+            d,original,method=load_persistent(raw,name)
+            st.session_state["retail_data"]=(d,original,method,time.perf_counter()-start)
+            st.session_state["retail_source"]=identity
+            st.session_state.pop("retail_filters",None)
+    d,original,method,elapsed=st.session_state["retail_data"]
 except Exception as e:
     st.error(str(e)); st.stop()
 if d.empty: st.warning("No valid transactions found."); st.stop()
 st.sidebar.success(f"{len(d):,} valid transaction lines")
+st.sidebar.caption(f"{method} · {elapsed:.2f}s initial load · retained in session")
 dates=st.sidebar.date_input("Date range",(d.InvoiceDate.min().date(),d.InvoiceDate.max().date()))
 countries=st.sidebar.multiselect("Markets",sorted(d.Country.unique()))
-x=d
-if len(dates)==2: x=x[(x.InvoiceDate.dt.date>=dates[0])&(x.InvoiceDate.dt.date<=dates[1])]
-if countries: x=x[x.Country.isin(countries)]
+filter_key=(identity,tuple(dates),tuple(sorted(countries)))
+state=st.session_state.get("retail_filters")
+if state is None or state["key"]!=filter_key:
+    x=d
+    if len(dates)==2:
+        lo=pd.Timestamp(dates[0]); hi=pd.Timestamp(dates[1])+pd.Timedelta(days=1)
+        if lo>d.InvoiceDate.min() or hi<=d.InvoiceDate.max():
+            x=x.loc[(x.InvoiceDate>=lo)&(x.InvoiceDate<hi)]
+    if countries: x=x.loc[x.Country.isin(countries)]
+    state={"key":filter_key,"data":x,"aggregates":{}}
+    st.session_state["retail_filters"]=state
+x=state["data"]
 if x.empty: st.warning("No matching transactions."); st.stop()
-r=customers(x)
-sales=x.set_index("InvoiceDate").Revenue.resample("D").sum()
-products=x.groupby("Description").agg(Revenue=("Revenue","sum"),Units=("Quantity","sum")).sort_values("Revenue",ascending=False)
+
+def aggregate(key,fn):
+    cache=state["aggregates"]
+    if key not in cache: cache[key]=fn()
+    return cache[key]
+
+if page in ("Customer Intelligence","Customer Details","Customer Digital Twin","Churn Prediction"):
+    r=aggregate("customers",lambda:customers(x))
+if page in ("Executive Overview","Sales Analytics","Sales Forecasting"):
+    sales=aggregate("daily",lambda:x.set_index("InvoiceDate").Revenue.resample("D").sum())
+if page in ("Executive Overview","Product Intelligence","Customer Details"):
+    products=aggregate("products",lambda:x.groupby("Description").agg(Revenue=("Revenue","sum"),Units=("Quantity","sum")).sort_values("Revenue",ascending=False))
 def chart(fig):
     fig.update_layout(template="plotly_white",margin=dict(l=10,r=10,t=35,b=10),colorway=["#087f8c","#e6a23c","#54748c","#a56c93"])
     st.plotly_chart(fig,use_container_width=True)
 if page=="Executive Overview":
     a,b,c,e=st.columns(4)
-    orders=x.InvoiceNo.nunique()
-    a.metric("Revenue",f"{x.Revenue.sum():,.2f}")
+    orders=aggregate("order_count",lambda:x.InvoiceNo.nunique())
+    revenue=aggregate("revenue",lambda:x.Revenue.sum())
+    a.metric("Revenue",f"{revenue:,.2f}")
     b.metric("Orders",f"{orders:,}")
-    c.metric("Customers",f"{x.CustomerID.nunique():,}")
-    e.metric("Average order",f"{x.Revenue.sum()/orders:,.2f}")
+    c.metric("Customers",f"{aggregate('customer_count',lambda:x.CustomerID.nunique()):,}")
+    e.metric("Average order",f"{revenue/orders:,.2f}")
     chart(px.area(sales.resample("MS").sum(),title="Monthly revenue"))
     a,b=st.columns(2)
     with a: chart(px.bar(products.head(10).reset_index(),x="Revenue",y="Description",orientation="h",title="Top products"))
-    with b: chart(px.bar(x.groupby("Country").Revenue.sum().nlargest(10),title="Leading markets"))
+    with b: chart(px.bar(aggregate("market_revenue",lambda:x.groupby("Country").Revenue.sum().nlargest(10)),title="Leading markets"))
 elif page=="Sales Analytics":
     period=st.selectbox("Granularity",["Daily","Monthly","Yearly"])
     s=sales.resample({"Daily":"D","Monthly":"MS","Yearly":"YS"}[period]).sum()
     chart(px.line(s,title="Revenue over time"))
     st.dataframe(pd.DataFrame({"Revenue":s,"Growth %":s.pct_change()*100}))
-    chart(px.bar(x.groupby(x.InvoiceDate.dt.hour).Revenue.sum(),title="Revenue by hour"))
+    chart(px.bar(aggregate("hour_revenue",lambda:x.groupby(x.InvoiceDate.dt.hour).Revenue.sum()),title="Revenue by hour"))
 elif page=="Customer Intelligence":
     if r.empty: st.warning("Customer IDs required."); st.stop()
     chart(px.scatter(r,x="Recency",y="Monetary",color="Segment",size="Frequency",title="Customer value map"))
