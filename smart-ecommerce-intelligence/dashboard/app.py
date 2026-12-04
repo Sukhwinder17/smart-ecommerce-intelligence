@@ -3,6 +3,7 @@ import pandas as pd
 import plotly.express as px
 from pathlib import Path
 from io import BytesIO
+from intelligence_views import product_map, digital_twin, anomaly_radar
 
 st.set_page_config(page_title="Retail Intelligence", layout="wide")
 st.markdown("""<style>
@@ -51,7 +52,7 @@ def customers(d):
 
 st.sidebar.title("RETAIL / IQ")
 st.sidebar.caption("Commerce intelligence workspace")
-page=st.sidebar.radio("Workspace",["Executive Overview","Sales Analytics","Customer Intelligence","Product Intelligence","Customer Details","Sales Forecasting","Churn Prediction","Data Quality"])
+page=st.sidebar.radio("Workspace",["Executive Overview","Sales Analytics","Customer Intelligence","Product Intelligence","Customer Details","Sales Forecasting","Churn Prediction","Product Relationship Map","Customer Digital Twin","Business Anomaly Radar","Data Quality"])
 upload=st.sidebar.file_uploader("Import retail data",type=["csv","xlsx"])
 files=sorted(p for p in (Path(__file__).resolve().parents[1]/"data"/"raw").glob("*") if p.suffix.lower() in [".csv",".xlsx"])
 st.title(page)
@@ -118,6 +119,12 @@ elif page=="Customer Details":
     st.dataframe(history,use_container_width=True)
     st.subheader("Popular products not previously purchased")
     st.dataframe(products[~products.index.isin(history.Description)].head(10))
+elif page=="Product Relationship Map":
+    product_map(x,chart)
+elif page=="Customer Digital Twin":
+    digital_twin(x,r,chart)
+elif page=="Business Anomaly Radar":
+    anomaly_radar(x,chart)
 elif page=="Sales Forecasting":
     st.caption("Baseline: mean daily revenue over the previous 7 days.")
     if len(sales)<15: st.warning("At least 15 days required."); st.stop()
