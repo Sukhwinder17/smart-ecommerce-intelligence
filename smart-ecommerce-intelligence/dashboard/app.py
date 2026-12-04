@@ -8,6 +8,8 @@ import os
 import tempfile
 import time
 from intelligence_views import product_map, digital_twin, anomaly_radar
+from simple_explorer import simple_explorer
+import zipfile
 
 st.set_page_config(page_title="Retail Intelligence", layout="wide")
 st.markdown("""<style>
@@ -49,6 +51,16 @@ def load(raw, name):
     return d,original
 
 def load_persistent(raw, name):
+    if name.lower().endswith(".zip"):
+        with zipfile.ZipFile(BytesIO(raw)) as archive:
+            members=[i for i in archive.infolist() if not i.is_dir() and not i.filename.startswith("__MACOSX/") and i.filename.lower().endswith((".csv",".xlsx"))]
+            if len(members)!=1:
+                raise ValueError("ZIP must contain exactly one CSV or Excel dataset.")
+            member=members[0]
+            if member.file_size>200*1024*1024:
+                raise ValueError("Dataset inside ZIP exceeds the 200 MB limit.")
+            raw=archive.read(member)
+            name=member.filename
     key=hashlib.sha256(raw).hexdigest()
     folder=Path(__file__).resolve().parents[1]/"data"/"processed"
     target=folder/("retail-v2-"+name.rsplit(".",1)[-1].lower()+"-"+key+".parquet")
@@ -93,16 +105,16 @@ def customers(d):
 
 st.sidebar.title("RETAIL / IQ")
 st.sidebar.caption("Commerce intelligence workspace")
-page=st.sidebar.radio("Workspace",["Executive Overview","Sales Analytics","Customer Intelligence","Product Intelligence","Customer Details","Sales Forecasting","Churn Prediction","Product Relationship Map","Customer Digital Twin","Business Anomaly Radar","Data Quality"])
-upload=st.sidebar.file_uploader("Import retail data",type=["csv","xlsx"])
-files=sorted(p for p in (Path(__file__).resolve().parents[1]/"data"/"raw").glob("*") if p.suffix.lower() in [".csv",".xlsx"])
+page=st.sidebar.radio("Workspace",["Simple Data Explorer","Executive Overview","Sales Analytics","Customer Intelligence","Product Intelligence","Customer Details","Sales Forecasting","Churn Prediction","Product Relationship Map","Customer Digital Twin","Business Anomaly Radar","Data Quality"])
+upload=st.sidebar.file_uploader("Import retail data",type=["csv","xlsx","zip"])
+files=sorted(p for p in (Path(__file__).resolve().parents[1]/"data"/"raw").glob("*") if p.suffix.lower() in [".csv",".xlsx",".zip"])
 st.title(page)
 st.caption("RETAIL INTELLIGENCE  /  BUSINESS ANALYTICS")
 if upload is None and not files:
     st.subheader("Turn transactions into decisions")
     st.write("Import a real retail dataset to unlock revenue trends, customer segments and product insights.")
     st.link_button("Get UCI Online Retail II dataset","https://archive.ics.uci.edu/dataset/502/online+retail+ii")
-    st.info("Upload a CSV or extracted Excel workbook using the sidebar, or place it in data/raw.")
+    st.info("Upload a CSV, Excel workbook or ZIP containing one dataset using the sidebar, or place it in data/raw.")
     st.stop()
 try:
     if upload is not None:
@@ -155,7 +167,9 @@ if page in ("Executive Overview","Product Intelligence","Customer Details"):
 def chart(fig):
     fig.update_layout(template="plotly_white",margin=dict(l=10,r=10,t=35,b=10),colorway=["#087f8c","#e6a23c","#54748c","#a56c93"])
     st.plotly_chart(fig,use_container_width=True)
-if page=="Executive Overview":
+if page=="Simple Data Explorer":
+    simple_explorer(x,original,len(d),aggregate,chart)
+elif page=="Executive Overview":
     a,b,c,e=st.columns(4)
     orders=aggregate("order_count",lambda:x.InvoiceNo.nunique())
     revenue=aggregate("revenue",lambda:x.Revenue.sum())
