@@ -12,8 +12,9 @@ from simple_explorer import simple_explorer
 from visual_theme import apply_theme, hero
 import zipfile
 
-st.set_page_config(page_title="Retail Intelligence", layout="wide")
+st.set_page_config(page_title="Smart E-Commerce Intelligence & Customer Analytics Platform", layout="wide")
 apply_theme()
+st.markdown('<div class="project-heading" role="heading" aria-level="1">Smart E-Commerce Intelligence &amp; Customer Analytics Platform</div>', unsafe_allow_html=True)
 
 def load(raw, name):
     if name.lower().endswith(".csv"):
@@ -97,7 +98,7 @@ def customers(d):
         r.loc[valuable & recent,"Segment"]="Champions"
     return r.reset_index()
 
-st.sidebar.title("RETAIL / IQ")
+st.sidebar.markdown('<div class="sidebar-brand">Smart E-Commerce Intelligence &amp; Customer Analytics Platform</div>', unsafe_allow_html=True)
 st.sidebar.caption("Commerce intelligence workspace")
 page=st.sidebar.radio("Workspace",["Simple Data Explorer","Executive Overview","Sales Analytics","Customer Intelligence","Product Intelligence","Customer Details","Sales Forecasting","Churn Prediction","Product Relationship Map","Customer Digital Twin","Business Anomaly Radar","Data Quality"])
 upload=st.sidebar.file_uploader("Import retail data",type=["csv","xlsx","zip"])
@@ -105,7 +106,7 @@ files=sorted(p for p in (Path(__file__).resolve().parents[1]/"data"/"raw").glob(
 if page=="Simple Data Explorer" or (upload is None and not files):
     hero()
 st.title(page)
-st.caption("RETAIL INTELLIGENCE  /  BUSINESS ANALYTICS")
+st.caption("BUSINESS ANALYTICS")
 if upload is None and not files:
     st.subheader("Turn transactions into decisions")
     st.write("Import a real retail dataset to unlock revenue trends, customer segments and product insights.")
