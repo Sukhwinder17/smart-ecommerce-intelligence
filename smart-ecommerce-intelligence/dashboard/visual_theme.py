@@ -13,6 +13,14 @@ def apply_theme():
     [data-testid="stSidebar"] {background:#152439}
     [data-testid="stSidebar"] :is(h1,h2,h3,p,label,small,span) {color:#edf3fb}
     [data-testid="stSidebarNav"] {display:none}
+    /* Keep the collapse control visible but remove Streamlit's oversized top inset. */
+    [data-testid="stSidebarHeader"] {padding: .45rem .65rem .2rem; min-height: 2.25rem}
+    [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {padding-top: .5rem !important; padding-bottom: 1rem}
+    [data-testid="stSidebar"] .block-container {padding-top: .5rem !important}
+    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {gap: .55rem}
+    [data-testid="stSidebar"] h1 {padding-top: 0 !important; padding-bottom: 0 !important; margin: 0 !important; font-size: 1.55rem}
+    [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {margin: 0}
+    [data-testid="stSidebar"] [role="radiogroup"] label {min-height: 0}
     [data-testid="stSidebar"] [role="radiogroup"] {gap:3px}
     [data-testid="stSidebar"] [role="radiogroup"] label {padding:7px 9px;border-radius:8px;transition:background .18s ease}
     [data-testid="stSidebar"] [role="radiogroup"] label:hover {background:#30465f}
